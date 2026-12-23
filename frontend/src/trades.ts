@@ -5,6 +5,8 @@ interface Trade {
   side: 'long' | 'short';
   entryTime: number;
   exitTime: number;
+  entryPrice: number;
+  exitPrice: number;
   netProfit: number;
 }
 interface TradesPage {
@@ -16,6 +18,8 @@ interface TradesPage {
 
 const SIDE_LABELS = { long: 'dolga', short: 'kratka' };
 const money = (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(2)}`;
+// Valutni pari imajo več decimalk kot kripto (npr. 1.08345), zato cene ne zaokrožimo na 2.
+const price = (value: number) => value.toLocaleString('en-US', { useGrouping: false, minimumFractionDigits: 2, maximumFractionDigits: 8 });
 const dateTime = (ms: number) => new Date(ms).toISOString().slice(0, 16).replace('T', ' ');
 
 // Tabela poslov po času vstopa s paginacijo po 20 (strežnik vrača strani).
@@ -37,12 +41,16 @@ export async function renderTrades(container: HTMLElement, backtestId: number, o
   }
 
   const table = document.createElement('table');
-  table.innerHTML = '<thead><tr><th>Datum</th><th>Sredstvo</th><th>Rezultat</th></tr></thead>';
+  table.innerHTML = '<thead><tr><th>Datum</th><th>Sredstvo</th><th>Vstopna cena</th><th>Izstopna cena</th><th>Rezultat</th></tr></thead>';
   const body = table.createTBody();
   for (const trade of result.trades) {
     const row = body.insertRow();
-    row.insertCell().textContent = `${dateTime(trade.entryTime)} → ${dateTime(trade.exitTime)}`;
+    const period = row.insertCell();
+    period.className = 'period';
+    for (const text of [`${dateTime(trade.entryTime)} →`, dateTime(trade.exitTime)]) period.append(Object.assign(document.createElement('span'), { textContent: text }));
     row.insertCell().textContent = `${trade.ticker} (${SIDE_LABELS[trade.side]})`;
+    row.insertCell().textContent = price(trade.entryPrice);
+    row.insertCell().textContent = price(trade.exitPrice);
     const outcome = row.insertCell();
     outcome.className = trade.netProfit >= 0 ? 'pnl-up' : 'pnl-down';
     outcome.textContent = money(trade.netProfit);

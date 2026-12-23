@@ -246,7 +246,7 @@ Stran `#backtests/<id>` (trgovec, wireframe WF-03) prikazuje:
 - **Nastavitve testa:** strategijo, parametre, sredstva, borzo, obdobje, začetni kapital in financiran račun (»ni izbran«, če načrt ni bil izbran).
 - **Krivuljo vrednosti računa** za celotno obdobje (SVG iz dnevne krivulje; črtkana črta je začetni kapital). Prva kršitev dnevne in skupne izgube je označena z rdečo navpično črto in datumom.
 - **Stroške borze** (bruto dobiček, provizije, razpon, neto dobiček) in, samo če je bil izbran načrt, blok **Pravila financiranega računa**: za vsako pravilo (cilj dobička, največja dnevna izguba, največja skupna izguba) doseženi in dovoljeni znesek, oznaka Izpolnjeno/Kršeno, datum prve kršitve in skupni izid izziva. Brez načrta bloka ni.
-- **Tabelo poslov** (datum, sredstvo, rezultat) po času vstopa s paginacijo po 20; strani prihajajo iz `GET /api/backtests/:id/trades`.
+- **Tabelo poslov** (datum, sredstvo, vstopna in izstopna cena, rezultat) po času vstopa s paginacijo po 20; strani prihajajo iz `GET /api/backtests/:id/trades`.
 
 Besedilo iz podatkov (ime strategije, parametri) se vstavlja kot besedilo, ne kot HTML. Neobstoječ ali tuj test prikaže sporočilo »Test ne obstaja«.
 
