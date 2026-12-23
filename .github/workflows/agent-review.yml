@@ -1,0 +1,42 @@
+name: Agent review
+
+# Pregled PR z drugim modelom (Gemini), ko se konča CI.
+# workflow_run vedno uporabi različico iz veje main, zato PR ne more spremeniti lastnega pregleda.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: write
+  statuses: write
+
+concurrency: agent-review-${{ github.event.workflow_run.head_branch }}
+
+jobs:
+  review:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Review
+        id: review
+        env:
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+          CI_RESULT: ${{ github.event.workflow_run.conclusion }}
+          CI_URL: ${{ github.event.workflow_run.html_url }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node .github/scripts/review.mjs
+      - name: Set the agent-review status
+        if: always()
+        env:
+          STATE: ${{ steps.review.outputs.state || 'error' }}
+          DESCRIPTION: ${{ steps.review.outputs.description || 'The review did not finish' }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: gh api "repos/$REPO/statuses/$SHA" -f context=agent-review -f state="$STATE" -f description="$DESCRIPTION" -f target_url="$URL"
