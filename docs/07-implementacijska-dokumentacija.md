@@ -72,7 +72,7 @@ Frontend po prijavi preusmeri uporabnika glede na vlogo: Trgovec na Strategije, 
 
 ## Simulacija
 
-Simulator (`backend/src/simulation.ts`, funkcija `simulate`) iz poslov strategije, borze in začetnega kapitala izračuna metrike, stroške in dnevno krivuljo vrednosti računa. Ne uporablja baze: borzo in razpone dobi kot vhodne podatke (vrednosti iz tabel `venues` in `spreads`).
+Simulator (`backend/src/simulation.ts`, funkcija `simulate`) iz poslov strategije, dnevnih zaključnih cen, borze in začetnega kapitala izračuna metrike, stroške in dnevno krivuljo vrednosti računa. Ne uporablja baze: borzo in razpone dobi kot vhodne podatke (vrednosti iz tabel `venues` in `spreads`).
 
 ### Pogodba strategije
 
@@ -114,7 +114,17 @@ Posli enega sredstva se ne smejo prekrivati (naslednji vstop ni pred prejšnjim 
 
 ### Dnevna krivulja
 
-`equityCurve` ima točko `{ date, value }` za vsak dan obdobja testa od prvega do zadnjega (UTC). Vrednost dneva je vsota stanj sredstev ob koncu dneva. Stanje sredstva se spremeni na dan izstopa posla za neto dobiček posla (krivulja prikazuje realizirane rezultate, odprte pozicije se ne vrednotijo po tržni ceni). Dnevi brez poslov prenesejo prejšnje stanje.
+`equityCurve` ima točko `{ date, value }` za vsak dan obdobja testa od prvega do zadnjega (UTC). Vrednost dneva je vsota vrednosti sredstev ob koncu dneva, vrednost sredstva pa je
+
+`kapital sredstva + neto dobički zaprtih poslov + vrednost odprte pozicije`
+
+- **Odprta pozicija** je posel z vstopom na ta dan ali prej in izstopom na kasnejši dan. Njena vrednost je `smer * (zaključna cena dneva − entryPrice) * količina − stroški vstopa`, zato je izguba (ali dobiček) vidna že med trajanjem posla, pri `long` in pri `short`.
+- **Zaključna cena dneva** je `close` zadnje svečke tega dneva (UTC) in je enaka pri vseh časovnih okvirih. Na dan brez svečk (npr. vikend pri devizah) velja zadnja zaključna cena po vstopu, če je še ni, pa `entryPrice`.
+- **Stroški vstopa** so provizija vstopne strani (`pct * količina * entryPrice`) in razpon; upoštevajo se od dneva vstopa. Provizija izstopne strani se odšteje na dan izstopa.
+- **Na dan izstopa** se vrednost odprte pozicije nadomesti z neto dobičkom posla po `exitPrice`. Vrednotenje zato ne spremeni neto dobička, stroškov in končne vrednosti, ampak samo potek krivulje, iz nje pa največji padec in pravila financiranega računa.
+- Dnevi brez odprte pozicije prenesejo prejšnje stanje.
+
+Primer: `long` 100 enot po 100, zaključne cene 95, 88 in 104, izstop četrti dan pri 110, brez stroškov, kapital 10.000. Krivulja je 9.500, 8.800, 10.400, 11.000, največji padec 12 %, neto dobiček 1.000.
 
 ## Izolirano izvajanje strategij
 
@@ -212,7 +222,7 @@ Omejitev obsega: backend pred nalaganjem prešteje svečke v izbranem obdobju in
 - **Dnevna izguba** je razlika med vrednostjo ob koncu prejšnjega dneva in vrednostjo ob koncu tega dneva (prvi dan se meri od začetnega stanja računa). **Skupna izguba** se meri glede na začetno stanje računa.
 - Izguba, ki je enaka dovoljeni, še ni kršitev; kršitev je izguba, večja od dovoljene. Zneski se primerjajo zaokroženi na cente.
 - Pri kršitvi dnevne ali skupne izgube je zabeležen datum prve kršitve (`firstViolation`, `YYYY-MM-DD`).
-- Krivulja je dnevna in vsebuje samo realizirane rezultate, zato znotrajdnevnih padcev ne zazna.
+- Krivulja vrednoti odprte pozicije po dnevni zaključni ceni, zato pravili o izgubi zaznata tudi izgubo pred izstopom iz posla. Padcev znotraj dneva, ki se do konca dneva popravijo, ne zazna.
 
 Rezultati so v `results.challenge`: `{ passed, profitTarget, maxDailyLoss, maxTotalLoss }`, kjer ima vsako pravilo `{ achieved, allowed, passed, firstViolation }`. Skupni izid se shrani tudi v stolpec `challenge_passed` (`true` samo, če so izpolnjena vsa tri pravila), načrt pa v `prop_plan_id`. **Brez načrta** sta oba stolpca prazna (`NULL`) in razdelka `results.challenge` ni; baza to zagotavlja z omejitvijo `CHECK` (`challenge_passed` je prazen natanko takrat, ko je prazen `prop_plan_id`). Odgovora `GET /api/backtests` in `GET /api/backtests/:id` vsebujeta `challenge_passed` in `prop_plan` (ime in pravila načrta ali `null`).
 

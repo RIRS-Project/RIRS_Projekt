@@ -2,7 +2,7 @@ import type { Pool } from 'pg';
 import type { User } from './auth.ts';
 import type { CandleStore } from './candles.ts';
 import { checkChallenge, type ChallengeResult } from './propRules.ts';
-import { simulate, SimulationError, type SimulationResult, type SpreadLookup } from './simulation.ts';
+import { dailyCloses, simulate, SimulationError, type SimulationResult, type SpreadLookup } from './simulation.ts';
 import { runStrategy, StrategyError } from './strategy.ts';
 
 // Začetni kapital testa (razdeli se enakomerno med izbrana sredstva). Privzeto 10.000, uporabnik ga lahko izbere.
@@ -186,7 +186,7 @@ export async function computeBacktest(
       if (bars.length === 0) throw fail({ period: `Za sredstvo ${ticker} ni podatkov v izbranem obdobju` });
       const remaining = deadlineMs - (Date.now() - startedAt);
       if (remaining <= 0) throw new StrategyError(`Strategija je presegla časovno omejitev (${deadlineMs / 1000} s)`);
-      assets.push({ ticker, trades: await runStrategy(strategy.source, bars, params, { timeoutMs: remaining }) });
+      assets.push({ ticker, trades: await runStrategy(strategy.source, bars, params, { timeoutMs: remaining }), closes: dailyCloses(bars) });
     }
 
     const spreads = new Map<string, number>();

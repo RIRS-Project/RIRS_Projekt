@@ -297,6 +297,35 @@ test('kršitev skupne izgube: prvi datum, test se izvede do konca obdobja', asyn
   });
 });
 
+test('izguba med odprto pozicijo: padec in kršitev z datumom, čeprav je posel na koncu dobičkonosen', async () => {
+  await withCtx(async (ctx) => {
+    // zaključne cene dni: 1539.5, 2979.5, 4419.5; račun 100.000
+    await ctx.pool.query(`INSERT INTO prop_plans (id, firm_name, plan_name, account_size, max_daily_loss, max_total_loss, profit_target) VALUES
+      ('t-open', 'Test', 'Open', 100000, 4000, 3000, 10000)`);
+    const run = async (side: string, entryPrice: number, exitPrice: number, timeframe: string) => {
+      const source = `export default (bars) => [{ side: '${side}', entryTime: bars[0].time, exitTime: bars[bars.length - 1].time, entryPrice: ${entryPrice}, exitPrice: ${exitPrice} }]`;
+      const strategy_id = Number((await ctx.pool.query("INSERT INTO strategies (owner_id, name, source) VALUES ($1, 'Odprta', $2) RETURNING id", [ctx.user.id, source])).rows[0].id);
+      return (await ctx.run(await request(ctx, { strategy_id, timeframe, prop_plan_id: 't-open' }))).results;
+    };
+
+    for (const timeframe of ['1m', '1h', '1d']) {
+      // long po 1600 (62,5 enote): 1. dan -3.781,25, izstop 3. dan pri 4419.5
+      const long = await run('long', 1600, 4419.5, timeframe);
+      near(long.netProfit, 176_218.75);
+      near(long.maxDrawdownPct, 3.78125);
+      assert.deepEqual(long.challenge!.maxTotalLoss, { achieved: 3_781.25, allowed: 3_000, passed: false, firstViolation: '2024-01-01' });
+      assert.deepEqual([long.challenge!.maxDailyLoss.passed, long.challenge!.profitTarget.passed, long.challenge!.passed], [true, true, false]);
+
+      // short po 2500 (40 enot): 1. dan +38.420, 2. dan -19.180, izstop 3. dan pri 2000
+      const short = await run('short', 2500, 2000, timeframe);
+      near(short.netProfit, 20_000);
+      near(short.maxDrawdownPct, (57_600 / 138_420) * 100);
+      assert.deepEqual(short.challenge!.maxTotalLoss, { achieved: 19_180, allowed: 3_000, passed: false, firstViolation: '2024-01-02' });
+      assert.deepEqual(short.challenge!.maxDailyLoss, { achieved: 57_600, allowed: 4_000, passed: false, firstViolation: '2024-01-02' });
+    }
+  });
+});
+
 test('neznan ali neveljaven načrt financiranega računa je zavrnjen z napako ob polju', async () => {
   await withCtx(async (ctx) => {
     await rejection(ctx.run(await request(ctx, { prop_plan_id: 'ne-obstaja' })), 400, (b) => assert.equal(b.errors.prop_plan_id, 'Izbrani načrt financiranega računa ne obstaja'));

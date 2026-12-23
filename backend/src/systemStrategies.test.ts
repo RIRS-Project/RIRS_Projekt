@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import type { Candle } from './candles.ts';
 import { migrate } from './migrate.ts';
-import { simulate } from './simulation.ts';
+import { dailyCloses, simulate } from './simulation.ts';
 import { runStrategy } from './strategy.ts';
 import { withTestDb } from './testDb.ts';
 
@@ -48,7 +48,7 @@ test('vsaka sistemska strategija se izvede v workerju in vrne veljavne posle za 
         initialCapital: 10_000,
         from: BARS[0]!.time,
         to: BARS.at(-1)!.time + HOUR,
-        assets: [{ ticker: 'TEST', trades }],
+        assets: [{ ticker: 'TEST', trades, closes: dailyCloses(BARS) }],
         venue: { makerPct: 0, takerPct: 0, paySpread: false },
         spreadFor: () => undefined,
       });

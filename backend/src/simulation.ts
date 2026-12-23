@@ -20,9 +20,13 @@ export interface Venue {
 // Izmerjen razpon (bid-ask) v cenovnih enotah sredstva za sredstvo in leto; undefined, če podatka ni.
 export type SpreadLookup = (ticker: string, year: number) => number | undefined;
 
+// Zaključna cena sredstva po dnevih (UTC); dnevi brez svečk manjkajo.
+export type DailyCloses = Map<number, number>;
+
 export interface AssetTrades {
   ticker: string;
   trades: Trade[];
+  closes: DailyCloses; // za vrednotenje odprtih pozicij
 }
 
 export interface SimulationInput {
@@ -74,6 +78,13 @@ const DAY_MS = 86_400_000;
 const dayOf = (ms: number) => Math.floor(ms / DAY_MS);
 const isoDate = (day: number) => new Date(day * DAY_MS).toISOString().slice(0, 10);
 
+// Zaključna cena dneva je `close` zadnje svečke tega dneva. Svečke morajo biti urejene po času.
+export function dailyCloses(bars: { time: number; close: number }[]): DailyCloses {
+  const closes: DailyCloses = new Map();
+  for (const bar of bars) closes.set(dayOf(bar.time), bar.close);
+  return closes;
+}
+
 function validate(input: SimulationInput): void {
   const { initialCapital, from, to, assets } = input;
   if (!(initialCapital > 0)) throw new SimulationError('Začetni kapital mora biti večji od 0');
@@ -101,18 +112,51 @@ function validate(input: SimulationInput): void {
   }
 }
 
+interface Position {
+  entryDay: number;
+  exitDay: number;
+  entryPrice: number;
+  signedQuantity: number; // negativna pri short
+  entryCosts: number; // provizija ob vstopu in razpon
+  netProfit: number; // po izstopu
+}
+
+// Stanje sredstva med izračunom krivulje.
+interface AssetAccount {
+  closes: DailyCloses;
+  positions: Position[]; // po času, brez prekrivanja
+  next: number; // prva pozicija, ki še ni zaprta
+  balance: number; // kapital sredstva in neto dobički zaprtih poslov
+  price: number; // zadnja znana cena odprte pozicije
+}
+
+// Vrednost sredstva ob koncu dneva. Kliče se za vsak dan obdobja po vrsti.
+function valueAtClose(account: AssetAccount, day: number): number {
+  const { closes, positions } = account;
+  while (account.next < positions.length && positions[account.next]!.exitDay <= day) {
+    account.balance += positions[account.next]!.netProfit;
+    account.next++;
+  }
+  const open = positions[account.next];
+  if (!open || open.entryDay > day) return account.balance;
+
+  // Dan brez svečk ohrani zadnjo ceno; cene izpred vstopa se ne uporabijo.
+  if (open.entryDay === day) account.price = open.entryPrice;
+  account.price = closes.get(day) ?? account.price;
+  return account.balance + open.signedQuantity * (account.price - open.entryPrice) - open.entryCosts;
+}
+
 export function simulate(input: SimulationInput): SimulationResult {
   validate(input);
   const { initialCapital, from, to, assets, venue, spreadFor } = input;
   const perAsset = initialCapital / assets.length; // enakomerna delitev kapitala
 
   const results: TradeResult[] = [];
-  // Sprememba stanja po dnevih izstopa, za vsako sredstvo posebej.
-  const deltas: Map<number, number>[] = [];
+  const accounts: AssetAccount[] = [];
 
-  for (const { ticker, trades } of assets) {
-    const byDay = new Map<number, number>();
-    deltas.push(byDay);
+  for (const { ticker, trades, closes } of assets) {
+    const positions: Position[] = [];
+    accounts.push({ closes, positions, next: 0, balance: perAsset, price: 0 });
 
     for (const t of [...trades].sort((a, b) => a.entryTime - b.entryTime)) {
       // Celoten kapital sredstva, brez vzvoda. Velikost ni odvisna od prejšnjih stroškov, zato je bruto dobiček
@@ -134,22 +178,24 @@ export function simulate(input: SimulationInput): SimulationResult {
       }
       const netProfit = grossProfit - commission - spreadCost;
 
-      const day = dayOf(t.exitTime);
-      byDay.set(day, (byDay.get(day) ?? 0) + netProfit);
+      positions.push({
+        entryDay: dayOf(t.entryTime),
+        exitDay: dayOf(t.exitTime),
+        entryPrice: t.entryPrice,
+        signedQuantity: direction * quantity,
+        entryCosts: pct * quantity * t.entryPrice + spreadCost,
+        netProfit,
+      });
       results.push({ ...t, ticker, quantity, grossProfit, commission, spreadCost, netProfit });
     }
   }
 
-  // Dnevna krivulja: vsota stanj po sredstvih na konec vsakega dne obdobja.
-  const balances = assets.map(() => perAsset);
+  // Dnevna krivulja: vsota vrednosti sredstev (zaprti posli in odprta pozicija) na konec vsakega dne obdobja.
   const equityCurve: EquityPoint[] = [];
   let peak = initialCapital;
   let maxDrawdownPct = 0;
   for (let day = dayOf(from); day <= dayOf(to); day++) {
-    deltas.forEach((byDay, i) => {
-      balances[i]! += byDay.get(day) ?? 0;
-    });
-    const value = balances.reduce((a, b) => a + b, 0);
+    const value = accounts.reduce((sum, account) => sum + valueAtClose(account, day), 0);
     equityCurve.push({ date: isoDate(day), value });
     peak = Math.max(peak, value);
     maxDrawdownPct = Math.max(maxDrawdownPct, ((peak - value) / peak) * 100);
