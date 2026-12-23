@@ -2,14 +2,14 @@ name: Merge gate
 
 # Znova preveri pravila združevanja ob spremembi PR, oznake ali pregleda in v čakalni vrsti (Merge Queue).
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, synchronize, edited, labeled, unlabeled]
   pull_request_review:
     types: [submitted, dismissed]
   merge_group:
 
 permissions:
-  contents: write # samodejna združitev
+  contents: read
   issues: read
   pull-requests: write
   statuses: write
@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+      MERGE_TOKEN: ${{ secrets.MERGE_TOKEN }}
       REPO: ${{ github.repository }}
       EVENT: ${{ github.event_name }}
       SHA: ${{ github.event.merge_group.head_sha }}

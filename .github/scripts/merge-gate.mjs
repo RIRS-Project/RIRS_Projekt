@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 
 const HUMAN = 'Kyuhi1';
 const REVIEWER = 'github-actions';
-const { PR, SHA, REPO, EVENT } = process.env;
+const { PR, SHA, REPO, EVENT, MERGE_TOKEN } = process.env;
 
 const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' });
 
@@ -29,4 +29,8 @@ gh('api', `repos/${REPO}/statuses/${inQueue ? SHA : pr.headRefOid}`, '-f', 'cont
 console.log(state, '-', description);
 
 // PR agenta gre v Merge Queue sam, PR človeka združi človek.
-if (allowed && !inQueue && pr.author.is_bot) gh('pr', 'merge', PR, '--repo', REPO, '--auto');
+// Potreben je MERGE_TOKEN, ker z vgrajenim GITHUB_TOKEN CI v čakalni vrsti ne steče.
+if (allowed && !inQueue && pr.author.is_bot) {
+  process.env.GH_TOKEN = MERGE_TOKEN;
+  gh('pr', 'merge', PR, '--repo', REPO, '--auto');
+}
