@@ -188,12 +188,19 @@ Docker Compose iz njih sestavi `DATABASE_URL` in nastavi `DATA_DIR=/data` za bac
 
 ## 11. CI pipeline
 
-GitHub Actions (`.github/workflows/ci.yml`) teče ob vsakem pushu in pull requestu na en job `ci` (Ubuntu, Node.js 24, storitev PostgreSQL 16):
+GitHub Actions (`.github/workflows/ci.yml`) teče ob pull requestu, v čakalni vrsti (Merge Queue) in po združitvi v `main`. En job `ci` (Ubuntu, Node.js 24, storitev PostgreSQL 16):
 
 1. **Backend:** `npm ci`, `npm run typecheck`, `npm test`
 2. **Frontend:** `npm ci`, `npm run build` (tipi in produkcijski build)
 
-Pravilo za veji `main` (Settings, Branches) zahteva uspešno preverjanje `ci` pred združitvijo.
+### Zanka z agentom
+
+1. Issue ima tip (`Bug`, `Task`, `Feature`) in oznako `size:small` ali `size:large`.
+2. Komentar `@pullfrog` zažene agenta (Pullfrog s Claude), ki dela po pravilih iz `AGENTS.md` in odpre pull request.
+3. Po uspešnem CI spremembo pregleda drug model (Gemini, `agent-review.yml`). Zahteva lahko največ tri popravke, nato PR dobi oznako `needs-human`.
+4. `merge-gate.yml` odloči o združitvi. `Bug` ali `Task` s `size:small` se po potrjenem pregledu združi samodejno. `Feature`, `size:large`, `needs-human` in občutljive datoteke (`.github/CODEOWNERS`) mora potrditi človek, in sicer zadnjo različico sprememb.
+
+Pravila za vejo `main` (Settings, Rules) so v `.github/ruleset.json`: obvezna sta statusa `ci` in `merge-gate`, združuje se prek Merge Queue. Potrebna secrets sta `GEMINI_API_KEY` in `MERGE_TOKEN`.
 
 ## 12. Preverjanje meril sprejemljivosti
 

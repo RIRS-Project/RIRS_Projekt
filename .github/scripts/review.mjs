@@ -2,6 +2,7 @@
 // Če pregled trikrat zahteva popravke, četrtič doda oznako needs-human in se ustavi.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
+import { setTimeout } from 'node:timers/promises';
 
 const MAX_FIXES = 3;
 const MODEL = 'gemini-3.5-flash-lite';
@@ -26,11 +27,17 @@ async function askGemini(prompt) {
       responseSchema: { type: 'OBJECT', properties: { summary: text, findings: { type: 'ARRAY', items: finding } }, required: ['summary', 'findings'] },
     },
   };
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+  const callGemini = () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY },
     body: JSON.stringify(body),
   });
+  let res = await callGemini();
+  // Gemini je občasno preobremenjen (503), zato poskusi še največ štirikrat.
+  for (let retry = 1; retry <= 4 && res.status === 503; retry++) {
+    await setTimeout(30_000);
+    res = await callGemini();
+  }
   if (!res.ok) throw new Error(`Gemini: ${res.status} ${await res.text()}`);
   const data = await res.json();
   return JSON.parse(data.candidates[0].content.parts[0].text);
