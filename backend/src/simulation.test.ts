@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { simulate, SimulationError, type SpreadLookup, type Trade, type Venue } from './simulation.ts';
+import { dailyCloses, simulate, SimulationError, type SpreadLookup, type Trade, type Venue } from './simulation.ts';
 
 const day = (d: number, hour = 9) => Date.UTC(2024, 0, d, hour);
 const FROM = day(1, 0);
@@ -14,8 +14,12 @@ const trade = (side: 'long' | 'short', entry: number, exit: number, entryDay: nu
 });
 const GROSS: Venue = { makerPct: 0, takerPct: 0, paySpread: false };
 const NO_SPREADS: SpreadLookup = () => undefined;
-const run = (trades: Trade[], venue: Venue = GROSS, spreadFor: SpreadLookup = NO_SPREADS) =>
-  simulate({ initialCapital: 10_000, from: FROM, to: TO, assets: [{ ticker: 'A', trades }], venue, spreadFor });
+// Zaključne cene po dnevih od 1. januarja; undefined je dan brez svečk.
+const closes = (...prices: (number | undefined)[]) =>
+  dailyCloses(prices.flatMap((close, i) => (close === undefined ? [] : [{ time: day(i + 1), close }])));
+const NO_CLOSES = closes();
+const run = (trades: Trade[], venue: Venue = GROSS, spreadFor: SpreadLookup = NO_SPREADS, dayCloses = NO_CLOSES) =>
+  simulate({ initialCapital: 10_000, from: FROM, to: TO, assets: [{ ticker: 'A', trades, closes: dayCloses }], venue, spreadFor });
 const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} != ${expected}`);
 
 test('long posel: celoten kapital kupi sredstvo, dobiček = razlika cen * količina', () => {
@@ -72,8 +76,8 @@ test('več sredstev: kapital se enakomerno razdeli, krivulja je vsota sredstev',
     from: FROM,
     to: TO,
     assets: [
-      { ticker: 'A', trades: [trade('long', 100, 110, 1, 2)] },
-      { ticker: 'B', trades: [trade('short', 200, 190, 1, 3)] },
+      { ticker: 'A', trades: [trade('long', 100, 110, 1, 2)], closes: NO_CLOSES },
+      { ticker: 'B', trades: [trade('short', 200, 190, 1, 3)], closes: NO_CLOSES },
     ],
     venue: GROSS,
     spreadFor: NO_SPREADS,
@@ -88,7 +92,7 @@ test('več sredstev: kapital se enakomerno razdeli, krivulja je vsota sredstev',
 
 test('neveljavni podatki so zavrnjeni', () => {
   const ok = trade('long', 100, 110, 1, 2);
-  assert.throws(() => simulate({ initialCapital: 0, from: FROM, to: TO, assets: [{ ticker: 'A', trades: [] }], venue: GROSS, spreadFor: NO_SPREADS }), SimulationError);
+  assert.throws(() => simulate({ initialCapital: 0, from: FROM, to: TO, assets: [{ ticker: 'A', trades: [], closes: NO_CLOSES }], venue: GROSS, spreadFor: NO_SPREADS }), SimulationError);
   assert.throws(() => simulate({ initialCapital: 1, from: FROM, to: TO, assets: [], venue: GROSS, spreadFor: NO_SPREADS }), SimulationError);
   assert.throws(() => run([{ ...ok, side: 'buy' as never }]), /smer/);
   assert.throws(() => run([{ ...ok, entryPrice: 0 }]), /cena/);
@@ -175,4 +179,75 @@ test('manjkajoč razpon pri borzi s pay_spread je napaka, neveljavna vrsta naro�
   assert.throws(() => run([long()], spreadVenue), /Ni podatka o razponu za A v letu 2024/);
   assert.throws(() => run([{ ...long(), orderType: 'market' as never }], FEES), /vrsta naročila/);
   assert.throws(() => run([long()], { makerPct: -1, takerPct: 0, paySpread: false }), /negativna/);
+});
+
+// Vrednotenje odprtih pozicij po dnevni zaključni ceni.
+const valuesNear = (r: { equityCurve: { value: number }[] }, expected: number[]) => {
+  assert.equal(r.equityCurve.length, expected.length);
+  r.equityCurve.forEach((p, i) => near(p.value, expected[i]!));
+};
+
+test('odprt long se vrednoti po dnevni zaključni ceni: padec med pozicijo je viden, čeprav je posel dobičkonosen', () => {
+  // 100 enot po 100; zaključne cene 95, 88, 104, izstop 4. dan pri 110 (ne po zaključni ceni 120)
+  const r = run([trade('long', 100, 110, 1, 4)], GROSS, NO_SPREADS, closes(95, 88, 104, 120, 130));
+  valuesNear(r, [9_500, 8_800, 10_400, 11_000, 11_000]);
+  near(r.maxDrawdownPct, 12); // vrh 10000 (začetni kapital), dno 8800
+  near(r.netProfit, 1000);
+  near(r.finalCapital, 11_000);
+});
+
+test('odprt short se vrednoti po dnevni zaključni ceni: rast cene je izguba, padec dobiček', () => {
+  // 100 enot po 100; zaključne cene 106, 92, 115, izstop 4. dan pri 90
+  const r = run([trade('short', 100, 90, 1, 4)], GROSS, NO_SPREADS, closes(106, 92, 115, 80, 70));
+  valuesNear(r, [9_400, 10_800, 8_500, 11_000, 11_000]);
+  near(r.maxDrawdownPct, ((10_800 - 8_500) / 10_800) * 100);
+  near(r.netProfit, 1000);
+});
+
+test('strošek vstopa bremeni krivuljo od dneva vstopa, strošek izstopa na dan izstopa; neto dobiček in stroški so enaki', () => {
+  const venue: Venue = { makerPct: 0.001, takerPct: 0.002, paySpread: true };
+  const spreadFor: SpreadLookup = () => 0.5;
+  // vstop: 0.002 * 100 * 100 + 0.5 * 100 = 70; izstop: 0.002 * 100 * 110 = 22
+  const r = run([trade('long', 100, 110, 1, 3)], venue, spreadFor, closes(100, 105, 110));
+  valuesNear(r, [9_930, 10_430, 10_908, 10_908, 10_908]);
+  const withoutCloses = run([trade('long', 100, 110, 1, 3)], venue, spreadFor);
+  assert.deepEqual([r.netProfit, r.costs, r.trades], [withoutCloses.netProfit, withoutCloses.costs, withoutCloses.trades]);
+});
+
+test('dan brez svečk uporabi zadnjo zaključno ceno po vstopu, pred prvo ceno po vstopu velja vstopna cena', () => {
+  // vstop 2. dan (brez svečk): cena 1. dne je pred vstopom, zato se ne uporabi; 4. dan prevzame ceno 3. dne
+  const r = run([trade('long', 100, 110, 2, 5)], GROSS, NO_SPREADS, closes(50, undefined, 90, undefined, 110));
+  valuesNear(r, [10_000, 10_000, 9_000, 9_000, 11_000]);
+});
+
+test('izstop in nov vstop isti dan: realiziran rezultat in vrednost nove pozicije se seštejeta', () => {
+  // T1 +1000 (2. dan), T2 vstop 2. dan pri 110, 10000 / 110 enot, zaključna cena 99 => -1000
+  const r = run([trade('long', 100, 110, 1, 2), trade('long', 110, 121, 2, 4)], GROSS, NO_SPREADS, closes(105, 99, 110, 121));
+  valuesNear(r, [10_500, 10_000, 11_000, 12_000, 12_000]);
+});
+
+test('več sredstev: odprte pozicije se vrednotijo vsaka po svojih cenah', () => {
+  // vsako sredstvo ima 5000: A long 50 enot po 100, B short 25 enot po 200
+  const r = simulate({
+    initialCapital: 10_000,
+    from: FROM,
+    to: TO,
+    assets: [
+      { ticker: 'A', trades: [trade('long', 100, 110, 1, 3)], closes: closes(90, 95) },
+      { ticker: 'B', trades: [trade('short', 200, 190, 1, 4)], closes: closes(210, 180, 220) },
+    ],
+    venue: GROSS,
+    spreadFor: NO_SPREADS,
+  });
+  valuesNear(r, [10_000 - 500 - 250, 10_000 - 250 + 500, 10_000 + 500 - 500, 10_750, 10_750]);
+});
+
+test('dnevna zaključna cena je close zadnje svečke dneva (UTC)', () => {
+  const bars = [
+    { time: day(1, 0), close: 1 },
+    { time: day(1, 23), close: 2 },
+    { time: day(2, 0), close: 3 },
+    { time: day(4, 12), close: 4 },
+  ];
+  assert.deepEqual([...dailyCloses(bars).values()], [2, 3, 4]);
 });
