@@ -225,7 +225,7 @@ Stran **Testi** (trgovec, wireframe WF-02) ima levo obrazec »Nov test«, desno 
 - **Nastavitve strategije:** za vsak privzeti parameter strategije je eno polje. Na backend se pošljejo samo spremenjene vrednosti, ki veljajo samo za ta test; `default_params` strategije ostanejo nespremenjeni.
 - **Napake:** validacijo opravi backend, napake so prikazane ob poljih (npr. veljaven razpon podatkov ob obdobju zunaj podatkov), razlog napake ali prekinitve strategije pa pod gumbom »Zaženi test«, brez notranjih podrobnosti strežnika.
 - **Po zagonu** se odpre stran rezultatov `#backtests/<id>` (poglavje »Stran rezultatov«).
-- **Seznam zagonov:** lastni testi (zagon, obdobje, rezultat, vidnost; pri testu z načrtom tudi izid izziva), najnovejši prvi; klik na vrstico odpre rezultate. Filter po skupini sredstev (`asset_class`: Kriptovalute, Devize, Indeksi, Zlato) in »Vse«; zagon z več sredstvi se prikaže v skupini vsakega svojega sredstva.
+- **Seznam zagonov:** lastni testi (zagon, obdobje, rezultat, vidnost; pri testu z načrtom tudi izid izziva), najnovejši prvi; klik na vrstico odpre rezultate. Filter po skupini sredstev (`asset_class`: Kriptovalute, Devize, Indeksi, Zlato) in »Vse«; zagon z več sredstvi se prikaže v skupini vsakega svojega sredstva. Lastne teste je mogoče filtrirati še po stanju, oba seznama (lastni in deljeni) pa po imenu strategije brez razlikovanja velikih in malih črk. Vsi filtri delujejo hkrati v brskalniku, brez novih zahtevkov; če ni zadetkov, se prikaže »Ni zadetkov«.
 
 ### Stran rezultatov (frontend)
 
@@ -495,6 +495,7 @@ Merila iz `docs/05-uporabniske-zgodbe.md` so preverjena z avtomatskimi testi bac
 | US-15 Analitika | `mentorAnalytics.test.ts` |
 | US-16 Referenčni podatki | `adminReference.test.ts`, `reference.test.ts` |
 | US-17 Uporabniški računi | `adminUsers.test.ts` |
+| US-18 Filtriranje seznama zagonov | ročni preizkus v brskalniku |
 
 ## Znana odstopanja in omejitve
 

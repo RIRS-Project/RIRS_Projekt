@@ -1,5 +1,5 @@
 # 1. Seznam uporabniških zgodb oz. funkcionalnosti
-Projekt ima 17 unikatnih funkcionalnosti, katere opisujejo uporabniške zgodbe zapisane po formatu `[uporabniška vloga] želim [dejanje/cilj], da [razlog/vrednost].`
+Projekt ima 18 unikatnih funkcionalnosti, katere opisujejo uporabniške zgodbe zapisane po formatu `[uporabniška vloga] želim [dejanje/cilj], da [razlog/vrednost].`
 
 | Zgodba | Funk. | Naslov | Vloga | MVP zahteva |
 |---|---|---|---|---|
@@ -20,6 +20,7 @@ Projekt ima 17 unikatnih funkcionalnosti, katere opisujejo uporabniške zgodbe z
 | US-15 | F13 | Skupna analitika učencev | Mentor | / |
 | US-16 | F14 | Vzdrževanje referenčnih podatkov | Administrator | / |
 | US-17 | F14 | Upravljanje uporabniških računov | Administrator | / |
+| US-18 | F5 | Filtriranje in iskanje po seznamu zagonov | Trgovec | / |
 
 ## Preverjanje po INVEST
 Vsaka uporabniška zgodba izpolnjuje kriterije INVEST;
@@ -356,3 +357,22 @@ Kot administrator želim ustvarjati, blokirati in manipulirati z podatki in vlog
 3. Administrator lahko uporabniku spremeni vlogo na `trader`, `mentor` ali `admin`; sprememba se upošteva ob naslednji prijavi.
 4. Administrator ne more blokirati samega sebe ali odstraniti vloge `admin` zadnjemu administratorju; sistem prikaže razlog.
 5. Administrator ne vidi zasebnih strategij in testov uporabnikov (P1, `404`).
+
+---
+
+### US-18: Filtriranje in iskanje po seznamu zagonov
+
+| | |
+|---|---|
+| **Funkcionalnost** | F5 - Prikaz rezultatov testa |
+| **Vloga** | Trgovec |
+| **MVP** | Ne |
+
+Kot trgovec želim seznam zagonov filtrirati po stanju in iskati po imenu strategije, da med velikim številom testov hitro najdem želene.
+
+**Acceptance criteria**
+1. Na seznamu svojih testov trgovec izbere eno stanje (`draft`, `submitted`, `in_review`, `changes_requested`, `approved`, `withdrawn`) ali vsa stanja; privzeto so prikazana vsa.
+2. Iskanje po delu imena strategije ne razlikuje velikih in malih črk.
+3. Filter po stanju, iskanje in filter po skupini sredstev delujejo hkrati; prikazani so samo testi, ki ustrezajo vsem.
+4. Če noben test ne ustreza filtrom, sistem prikaže »Ni zadetkov« s pojasnilom.
+5. Na seznamu deljenih testov drugih trgovcev deluje iskanje, filter po stanju pa ni prikazan, ker seznam njihovega stanja ne prikazuje.

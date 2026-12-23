@@ -218,6 +218,7 @@ Merila iz [docs/05-uporabniske-zgodbe.md](docs/05-uporabniske-zgodbe.md) pokriva
 | US-15 Analitika | `mentorAnalytics.test.ts` |
 | US-16 Referenčni podatki | `adminReference.test.ts`, `reference.test.ts` |
 | US-17 Uporabniški računi | `adminUsers.test.ts` |
+| US-18 Filtriranje seznama zagonov | ročni preizkus v brskalniku |
 
 Znana odstopanja in omejitve so v [docs/07](docs/07-implementacijska-dokumentacija.md#znana-odstopanja-in-omejitve).
 
