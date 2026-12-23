@@ -1,0 +1,38 @@
+name: Merge gate
+
+# Znova preveri pravila združevanja ob spremembi PR, oznake ali pregleda in v čakalni vrsti (Merge Queue).
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted, dismissed]
+  merge_group:
+
+permissions:
+  contents: write # samodejna združitev
+  issues: read
+  pull-requests: write
+  statuses: write
+
+concurrency: merge-gate-${{ github.event.pull_request.number || github.event.merge_group.head_ref }}
+
+jobs:
+  update-merge-gate:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      EVENT: ${{ github.event_name }}
+      SHA: ${{ github.event.merge_group.head_sha }}
+      PR: ${{ github.event.pull_request.number }}
+      QUEUE_REF: ${{ github.event.merge_group.head_ref }}
+    steps:
+      # Skripta je vedno iz main, ne iz PR.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Check the merge rules
+        run: |
+          # V čakalni vrsti je številka PR v imenu veje: gh-readonly-queue/main/pr-12-abc
+          if [ "$EVENT" = "merge_group" ]; then PR=$(echo "$QUEUE_REF" | sed -E 's/.*\/pr-([0-9]+)-.*/\1/'); fi
+          PR="$PR" node .github/scripts/merge-gate.mjs

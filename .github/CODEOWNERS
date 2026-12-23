@@ -1,0 +1,9 @@
+# Občutljive datoteke: PR, ki jih spremeni, mora potrditi človek.
+/.github/ @Kyuhi1
+/AGENTS.md @Kyuhi1
+/backend/db/migrations/ @Kyuhi1
+.env* @Kyuhi1
+docker-compose.yml @Kyuhi1
+Dockerfile @Kyuhi1
+package.json @Kyuhi1
+package-lock.json @Kyuhi1
