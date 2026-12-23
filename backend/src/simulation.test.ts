@@ -93,6 +93,8 @@ test('neveljavni podatki so zavrnjeni', () => {
   assert.throws(() => run([{ ...ok, side: 'buy' as never }]), /smer/);
   assert.throws(() => run([{ ...ok, entryPrice: 0 }]), /cena/);
   assert.throws(() => run([{ ...ok, exitTime: ok.entryTime - 1 }]), /čas/);
+  assert.throws(() => run([{ ...ok, entryTime: ok.entryTime + 0.5 }]), /čas/);
+  assert.throws(() => run([{ ...ok, exitTime: ok.exitTime + 0.5 }]), /čas/);
   assert.throws(() => run([trade('long', 100, 110, 1, 9)]), /zunaj obdobja/);
   assert.throws(() => run([trade('long', 100, 110, 1, 3), trade('long', 100, 110, 2, 4)]), /prekrivata/);
 });

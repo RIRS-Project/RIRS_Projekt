@@ -85,7 +85,7 @@ Posel je `{ side, entryTime, exitTime, entryPrice, exitPrice, orderType }`:
 | Polje | Pomen |
 |---|---|
 | `side` | `long` ali `short` |
-| `entryTime`, `exitTime` | čas vstopa in izstopa v ms od 1970 (UTC) |
+| `entryTime`, `exitTime` | čas vstopa in izstopa v ms od 1970 (UTC), celo število |
 | `entryPrice`, `exitPrice` | ceni vstopa in izstopa, večji od 0 |
 | `orderType` | `maker` ali `taker`, privzeto `taker` |
 
