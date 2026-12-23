@@ -90,7 +90,7 @@ function validate(input: SimulationInput): void {
       if (t.orderType !== undefined && t.orderType !== 'maker' && t.orderType !== 'taker') {
         throw new SimulationError(`${ticker}: neveljavna vrsta naročila`);
       }
-      if (![t.entryTime, t.exitTime].every(Number.isFinite) || t.exitTime < t.entryTime) {
+      if (![t.entryTime, t.exitTime].every(Number.isInteger) || t.exitTime < t.entryTime) {
         throw new SimulationError(`${ticker}: neveljaven čas posla`);
       }
       if (!(t.entryPrice > 0) || !(t.exitPrice > 0)) throw new SimulationError(`${ticker}: cena posla mora biti večja od 0`);

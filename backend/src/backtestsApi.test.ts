@@ -96,6 +96,24 @@ test('neveljaven zahtevek, obdobje zunaj podatkov in napaka strategije ne shrani
   });
 });
 
+test('posel s časom, ki ni celo število, vrne 422 in testa ne shrani', async () => {
+  await withData(async (base, pool) => {
+    const email = await addUser(pool, 'trader');
+    const cookie = await loginCookie(base, email);
+    const ownerId = (await pool.query('SELECT id FROM users WHERE email = $1', [email])).rows[0].id as string;
+
+    for (const [entry, exit] of [['b[0].time + 0.5', 'b[1].time'], ['b[0].time', 'b[1].time + 0.5']]) {
+      const code = `export default (b) => [{ side: 'long', entryTime: ${entry}, exitTime: ${exit}, entryPrice: 100, exitPrice: 101 }];`;
+      const id = Number((await pool.query('INSERT INTO strategies (owner_id, name, source) VALUES ($1, $2, $3) RETURNING id', [ownerId, `${entry}, ${exit}`, code])).rows[0].id);
+      const res = await post(base, '/api/backtests', cookie, await valid(pool, { strategy_id: id }));
+      assert.equal(res.status, 422, code);
+      assert.deepEqual(await res.json(), { error: 'Strategija je vrnila neveljavne posle: BTCUSDT: neveljaven čas posla' });
+    }
+    assert.equal(await count(pool, 'backtests'), 0);
+    assert.equal(await count(pool, 'backtest_instruments'), 0);
+  });
+});
+
 test('GET /api/backtests in GET /api/backtests/:id vrneta samo teste lastnika, tuji vrnejo 404', async () => {
   await withData(async (base, pool) => {
     const ana = await loginCookie(base, await addUser(pool, 'trader', 'ana@example.com'));
