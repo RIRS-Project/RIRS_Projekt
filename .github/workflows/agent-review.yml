@@ -8,7 +8,7 @@ on:
     types: [completed]
 
 permissions:
-  contents: read
+  contents: write # samodejna združitev
   issues: read
   pull-requests: write
   statuses: write
@@ -40,3 +40,7 @@ jobs:
           DESCRIPTION: ${{ steps.review.outputs.description || 'The review did not finish' }}
           URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: gh api "repos/$REPO/statuses/$SHA" -f context=agent-review -f state="$STATE" -f description="$DESCRIPTION" -f target_url="$URL"
+      - name: Update merge-gate
+        env:
+          PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: node .github/scripts/merge-gate.mjs
