@@ -90,7 +90,7 @@ Zaslon, kjer mentor pregleda test učenca. Rezultati in parametri so samo za bra
 
 ## WF-06: Administracija
 
-![WF-06 Administracija](wireframes/WF-06_Asdministracija.png)
+![WF-06 Administracija](wireframes/WF-06_Administracija.png)
 
 Zaslon administratorja za upravljanje uporabnikov in referenčnih podatkov. Isti vzorec (tabela, iskanje, obrazec za urejanje) se uporablja za sredstva, borze in pravila računov, zato je kot primer prikazana borza.
 
