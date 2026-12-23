@@ -1,6 +1,6 @@
 import { errorMessage, getJson } from './api';
 import { COMPARE_MAX, COMPARE_MIN } from './compare';
-import { statusBadge } from './status';
+import { STATUS_LABELS, statusBadge } from './status';
 import { emptyState, VISIBILITY_LABELS } from './ui';
 import { ASSET_CLASS_LABELS, type Instrument, type Reference } from './refdata';
 
@@ -23,12 +23,16 @@ interface Run {
 const money = (value: number) => `${value >= 0 ? '+' : ''}${value.toFixed(2)}`;
 
 // Seznam zagonov (WF-02): lastni testi ali testi, ki so jih drugi delili (samo za branje), z rezultatom;
-// klik odpre rezultate, filter po skupini sredstev.
+// klik odpre rezultate, filtri po skupini sredstev, stanju (samo lastni testi) in imenu strategije (US-18).
 export async function renderRuns(container: HTMLElement, ref: Reference, onUnauthorized: () => void): Promise<void> {
   container.innerHTML = `
     <h2>Seznam zagonov</h2>
     <div class="presets" id="run-scope" role="group" aria-label="Čigavi zagoni"></div>
     <div class="presets" id="run-filters" role="group" aria-label="Filter po skupini sredstev"></div>
+    <p id="run-status-field"><label for="run-status">Stanje</label>
+      <select id="run-status"><option value="all">Vsa stanja</option></select></p>
+    <p><label for="run-search">Iskanje po strategiji</label>
+      <input id="run-search" type="search" autocomplete="off" placeholder="Ime strategije" /></p>
     <div id="runs-table"><div class="skeleton" role="status" aria-label="Nalagam"><span></span><span></span><span></span><span></span></div></div>
     <div class="compare-bar" id="compare-bar"><button type="button" id="compare-go">Primerjaj</button><p class="hint" id="compare-hint"></p></div>`;
   const table = container.querySelector<HTMLElement>('#runs-table')!;
@@ -68,8 +72,19 @@ export async function renderRuns(container: HTMLElement, ref: Reference, onUnaut
     );
   };
 
+  // Stanja tujih testov seznam ne prikazuje, zato je filter po stanju samo pri lastnih.
+  const statusField = container.querySelector<HTMLElement>('#run-status-field')!;
+  const statusSelect = container.querySelector<HTMLSelectElement>('#run-status')!;
+  statusSelect.append(...Object.entries(STATUS_LABELS).map(([value, label]) => new Option(label, value)));
+  const search = container.querySelector<HTMLInputElement>('#run-search')!;
+  statusSelect.addEventListener('change', () => draw());
+  search.addEventListener('input', () => draw());
+
   let runs: Run[] = [];
+  let loaded = false;
   const load = async (): Promise<void> => {
+    loaded = false;
+    statusField.hidden = scope === 'shared';
     drawScope();
     drawCompare();
     table.innerHTML = '<div class="skeleton" role="status" aria-label="Nalagam"><span></span><span></span><span></span><span></span></div>';
@@ -81,6 +96,7 @@ export async function renderRuns(container: HTMLElement, ref: Reference, onUnaut
       return;
     }
     runs = data as Run[];
+    loaded = true;
     buildFilters();
     draw();
   };
@@ -114,7 +130,19 @@ export async function renderRuns(container: HTMLElement, ref: Reference, onUnaut
 
   const draw = () => {
     container.querySelectorAll<HTMLButtonElement>('#run-filters button').forEach((b) => b.classList.toggle('active', b.dataset.filter === active));
-    const shown = runs.filter((r) => active === 'all' || r.instruments.some((t) => classOf.get(t) === active));
+    if (!loaded) return; // med nalaganjem in po napaki ostane prikaz, ki ga je nastavil load
+    const wantedStatus = scope === 'mine' ? statusSelect.value : 'all';
+    const text = search.value.trim().toLowerCase();
+    const shown = runs.filter(
+      (r) =>
+        (active === 'all' || r.instruments.some((t) => classOf.get(t) === active)) &&
+        (wantedStatus === 'all' || r.status === wantedStatus) &&
+        r.strategy_name.toLowerCase().includes(text),
+    );
+    if (runs.length > 0 && shown.length === 0) {
+      table.replaceChildren(emptyState('Ni zadetkov', 'Noben zagon ne ustreza izbranim filtrom. Spremenite filtre ali iskanje.'));
+      return;
+    }
     if (shown.length === 0) {
       table.replaceChildren(scope === 'shared' ? emptyState('Nihče ni delil zagonov') : emptyState('Ni zagonov', 'Ustvarite nov test z obrazcem.'));
       return;
