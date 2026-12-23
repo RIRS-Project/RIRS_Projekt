@@ -18,13 +18,19 @@ const finish = (state, description) => {
 
 async function askGemini(prompt) {
   const text = { type: 'STRING' };
+  const requirement = { type: 'OBJECT', properties: { requirement: text, evidence: text, met: { type: 'BOOLEAN' } }, required: ['requirement', 'evidence', 'met'], propertyOrdering: ['requirement', 'evidence', 'met'] };
   const finding = { type: 'OBJECT', properties: { file: text, problem: text, fix: text }, required: ['file', 'problem', 'fix'] };
   const body = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
     generationConfig: {
       temperature: 0,
       responseMimeType: 'application/json',
-      responseSchema: { type: 'OBJECT', properties: { summary: text, findings: { type: 'ARRAY', items: finding } }, required: ['summary', 'findings'] },
+      responseSchema: {
+        type: 'OBJECT',
+        properties: { requirements: { type: 'ARRAY', items: requirement }, findings: { type: 'ARRAY', items: finding }, summary: text },
+        required: ['requirements', 'findings', 'summary'],
+        propertyOrdering: ['requirements', 'findings', 'summary'],
+      },
     },
   };
   const callGemini = () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
@@ -40,7 +46,12 @@ async function askGemini(prompt) {
   }
   if (!res.ok) throw new Error(`Gemini: ${res.status} ${await res.text()}`);
   const data = await res.json();
-  return JSON.parse(data.candidates[0].content.parts[0].text);
+  const review = JSON.parse(data.candidates[0].content.parts[0].text);
+  // Vsaka neizpolnjena zahteva iz issue-ja je težava, tudi če je model ne navede med ugotovitvami.
+  for (const r of review.requirements.filter((r) => !r.met)) {
+    review.findings.push({ file: 'Issue requirement', problem: `Not met: ${r.requirement}`, fix: r.evidence });
+  }
+  return review;
 }
 
 const pr = JSON.parse(gh('pr', 'view', PR, '--json', 'title,body,headRefOid,reviews,closingIssuesReferences'));
@@ -51,8 +62,13 @@ if (CI_RESULT !== 'success') {
   review = { summary: 'CI did not pass.', findings: [{ file: 'CI', problem: `The CI run failed: ${CI_URL}`, fix: 'Read the log and fix the cause of the failure.' }] };
 } else {
   const issues = pr.closingIssuesReferences.map((issue) => gh('issue', 'view', String(issue.number), '--json', 'title,body,labels'));
-  review = await askGemini(`You review a pull request written by another agent. Report only real problems that must be fixed before merging:
-- a requirement of the issue is not met,
+  review = await askGemini(`You review a pull request written by another agent.
+
+First fill in "requirements": one entry for every "Done when" item of every linked issue, copied word for word.
+In "evidence" quote the changed line of the diff that fulfils it. The description of the pull request is not evidence.
+If no line of the diff fulfils it, set "met" to false and write in "evidence" what is missing.
+
+Then fill in "findings" with other real problems that must be fixed before merging:
 - a bug or a security problem in the changed code,
 - a missing automated test that the issue asks for,
 - a change that is not part of the issue,
