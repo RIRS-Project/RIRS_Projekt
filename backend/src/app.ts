@@ -212,8 +212,9 @@ export function createApp(pool: Pool, store: CandleStore, jwtSecret: string): Se
       res.end(JSON.stringify(body));
     };
 
-    const pathname = new URL(req.url ?? '/', 'http://localhost').pathname;
-    const match = compiled.map((c) => ({ methods: c.methods, found: c.regex.exec(pathname) })).find((c) => c.found);
+    const url = URL.parse(req.url ?? '/', 'http://localhost');
+    if (!url) return send(400, { error: 'Neveljavna zahteva' });
+    const match = compiled.map((c) => ({ methods: c.methods, found: c.regex.exec(url.pathname) })).find((c) => c.found);
     if (!match) return send(404, { error: 'Not found' });
     const { methods } = match;
     const params = { ...match.found!.groups };
